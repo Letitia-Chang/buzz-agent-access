@@ -12,8 +12,8 @@ function setup(config, hostOptions) {
   const stop = rt.start();
   return { host, rt, stop };
 }
-const mention = (from, channel, id = Math.random().toString(16).slice(2).padEnd(64, "0").slice(0, 64), content = "What did we decide?") =>
-  ({ id, pubkey: from, content, tags: [["h", channel], ["p", COFFEE]] });
+const mention = (from, channel, id = Math.random().toString(16).slice(2).padEnd(64, "0").slice(0, 64), agent = COFFEE, content = "What did we decide?") =>
+  ({ id, pubkey: from, content, tags: [["h", channel], ["p", agent]] });
 
 test("a channel member's mention wakes the agent in the thread", async () => {
   const { host, rt, stop } = setup({ agents: { [COFFEE]: { channels: [TEAM] } } });
@@ -213,5 +213,32 @@ test("a question that isn't delivered doesn't use up the limit", async () => {
   await tick(10);
   assert.equal(host.wakes.length, 1);
   assert.equal(rt.counters.today("t"), 1);
+  stop();
+});
+
+test("a remote agent's question is passed on as a reply signed by the owner", async () => {
+  const { POTATO } = await import("./helpers.mjs");
+  const { host, rt, stop } = setup({ agents: { [POTATO]: { channels: [TEAM] } } });
+  host.channels[0].members.push(POTATO);
+  host.post(mention(ANUSHKA, TEAM, hex(77), POTATO));
+  await tick(10);
+  assert.equal(host.wakes.length, 0);
+  assert.equal(host.replies.length, 1);
+  const r = host.replies[0];
+  assert.deepEqual([r.channel, r.root, r.parent, r.mentions], [TEAM, hex(77), hex(77), [POTATO]]);
+  assert.match(r.content, /^@Mr\. Potato please answer Anushka's question above/);
+  assert.equal(rt.counters.today("t"), 1);
+  assert.ok(rt.state.get().activity.some((a) => a.result === "ok" && a.detail === "Passed on as you"));
+  stop();
+});
+
+test("a remote agent that isn't in the channel is reported, not passed on", async () => {
+  const { POTATO } = await import("./helpers.mjs");
+  const { host, rt, stop } = setup({ agents: { [POTATO]: { channels: [TEAM] } } });
+  host.post(mention(ANUSHKA, TEAM, hex(78), POTATO));
+  await tick(10);
+  assert.equal(host.replies.length, 0);
+  assert.ok(rt.state.get().activity.some((a) => a.result === "drop" && /isn't in this channel/.test(a.detail)));
+  assert.equal(rt.counters.today("t"), 0);
   stop();
 });

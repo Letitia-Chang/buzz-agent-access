@@ -40,7 +40,9 @@ export function fakeHost({ guarded = true, notices = true, noticeAnswer = undefi
     { id: TEAM, name: "north-star", visibility: "private", members: [OWNER, ANUSHKA] },
     { id: PUBLIC, name: "discover", visibility: "public", members: Array.from({ length: 30 }, (_, i) => hex(1000 + i)) },
   ];
+  const replies = [];
   const session = {
+    messages: { reply: (channel, root, content, mentions, attachments, parent) => { replies.push({ channel, root, content, mentions, parent }); return "relay-" + replies.length; } },
     channels: { list: () => channels, ensureList: () => {}, subscribeList: () => () => {} },
     profiles: { snapshot: () => new Map([[ANUSHKA, { name: "Anushka" }], [OMAR, { name: "Omar" }], [BOT, { name: "Their bot", isAgent: true }]]) },
     observe: () => ({
@@ -80,7 +82,7 @@ export function fakeHost({ guarded = true, notices = true, noticeAnswer = undefi
     effect: () => {},
   };
   return {
-    ctx, wakes, shown, channels, agents,
+    ctx, wakes, shown, channels, agents, replies,
     post(event) {
       events = [...events, { kind: 9, created_at: Math.floor(Date.now() / 1000), content: "hi", tags: [], ...event }];
       for (const l of viewListeners) l();

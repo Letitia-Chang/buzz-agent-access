@@ -104,7 +104,8 @@ function App({ React, ctx, rt }) {
   const agentList = (agentsSnap?.agents || []).map((a) => {
     const support = core.supportOf(a);
     const running = runningKeys.size ? runningKeys.has(a.key) : true;
-    return { ...a, support: support.ok && !running ? { ok: false, reason: "Start this agent on this computer first." } : support };
+    // Only agents woken on this computer need to be running here.
+    return { ...a, support: support.ok && support.how === "wake" && !running ? { ok: false, reason: "Start this agent on this computer first." } : support };
   });
   const shared = agentList.filter((a) => config.agents[a.pubkey]);
   const people = config.people.filter((p) => p.until == null || p.until > Date.now());
@@ -112,7 +113,7 @@ function App({ React, ctx, rt }) {
   const env = { React, h, ctx, rt, ui, config, state, channels, agentList, shared, people, flash, go, connection, agentName };
   const palette = PALETTES[dark ? "dark" : "light"];
 
-  if (!rt.canWake)
+  if (!rt.canWake && !rt.canRelay())
     return h(Page, { h, palette }, h(Callout, { h, icon: "circle-arrow-up", tone: "warn" }, "This version of Buzz can't pass messages to agents from plugins. Update Buzz in Settings → Software updates, then reopen this page."));
 
   const firstRun = !Object.keys(config.agents).length;
@@ -233,7 +234,7 @@ function Header({ h, rt, config, flash }) {
     h("div", null,
       h("span", { style: { fontSize: 13, color: T.subtle } }, "Buzz plugin"),
       h("h1", { style: { margin: "4px 0 10px", fontSize: "clamp(26px, 3.6vw, 34px)", lineHeight: 0.95, fontWeight: 800, letterSpacing: "-0.045em" } }, "Agent", h("span", { style: { display: "block", color: T.grey } }, "Access")),
-      h("span", { style: { fontSize: 13, color: T.subtle } }, "Your agents run on this computer, while Buzz is open")),
+      h("span", { style: { fontSize: 13, color: T.subtle } }, "Shared from this computer, while Buzz is open")),
     h("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } },
       h("span", { role: "status", style: { display: "inline-flex", alignItems: "center", gap: 8, height: 32, padding: "0 14px", borderRadius: 999, background: config.paused ? T.dangerBg : T.card, fontSize: 13, fontWeight: 600, color: config.paused ? T.danger : T.text } },
         h(Dot, { h, color: config.paused ? RED : T.online }), config.paused ? "Paused" : "Sharing"),
@@ -273,8 +274,8 @@ function Tabs({ h, tab, go, state }) {
 // ----- overview -----
 function Limitations({ h }) {
   return h(Callout, { h, icon: "lightbulb" },
-    "Works with ", h("strong", null, "Claude, Codex, Goose, Pi and ACP"), " agents running on this computer, only while Buzz is open. ",
-    h("strong", null, "Shared compute and Builderlab agents aren't supported."), " Direct messages to your agent aren't passed on yet. Your agent answers with your account and credits.");
+    "Agents on this computer get questions directly. ", h("strong", null, "Builderlab and Shared compute agents"), " get them through a short reply Agent Access posts as you in the thread. ",
+    "Either way, sharing works only while Buzz is open on this computer. Direct messages to your agent aren't passed on yet. Your agent answers with your account and credits.");
 }
 function FirstRun({ h, go }) {
   return h(Fragment, null,
@@ -344,7 +345,10 @@ function AgentFolder(env) {
   const names = people.filter((p) => p.agents.includes(agent.pubkey)).map((p) => (p.name || rt.nameOf(p.pubkey)).split(" ")[0]);
   const reach = new Set(people.filter((p) => p.agents.includes(agent.pubkey)).map((p) => p.pubkey));
   for (const c of chans) for (const m of c.members || []) if (m !== agent.owner && !rt.isAgent(m)) reach.add(m);
-  const kind = /codex/.test(agent.type || "") ? "Codex" : /goose/.test(agent.type || "") ? "Goose" : /\bpi\b|\/pi/.test(agent.type || "") ? "Pi" : "Claude";
+  const support = core.supportOf(agent);
+  const kind = support.how === "relay"
+    ? `On ${support.where} · passed on as you`
+    : /codex/.test(agent.type || "") ? "Codex" : /goose/.test(agent.type || "") ? "Goose" : /\bpi\b|\/pi/.test(agent.type || "") ? "Pi" : "Claude";
   const tabStyle = (on) => ({ display: "inline-flex", alignItems: "center", gap: 10, height: 42, padding: "0 16px 0 8px", border: 0, borderRadius: "16px 16px 0 0", font: "inherit", fontSize: 14, fontWeight: 700, cursor: "pointer", background: on ? AMBER : T.card, color: on ? INK : T.text });
   const tileIcon = (icon) => h("span", { "aria-hidden": true, style: { width: 34, height: 34, borderRadius: "50%", border: `1px solid ${T.prominent}`, display: "inline-flex", alignItems: "center", justifyContent: "center", color: T.subtle } }, h(Icon, { h, name: icon }));
   return h("div", null,
@@ -434,7 +438,7 @@ function Share(env) {
   const durLabel = (id) => core.DURATIONS.find((d) => d.id === id).label;
 
   const titles = [["Which agent", "do you want to share?"], ["Who can ask", "your agent?"], ["Check", "and share"]];
-  const helps = ["Only agents running on this computer can be shared.", "Pick channels, add people one by one, or both.", "Nothing is shared until you press the button."];
+  const helps = ["Agents on this computer get questions directly. Remote agents get them through a short reply posted as you.", "Pick channels, add people one by one, or both.", "Nothing is shared until you press the button."];
   const canNext = step === 1 ? Boolean(pickedAgent?.support.ok) : step === 2 ? (chosen.size > 0 || added.length > 0) && !needsConfirm : true;
   const finish = () => {
     rt.config.set((c) => ({ ...c, agents: { ...c.agents, [picked]: { channels: [...chosen], paused: false } } }), { now: true });
@@ -467,7 +471,7 @@ function Share(env) {
           h("span", { style: { display: "flex", alignItems: "center", gap: 10 } },
             h(AgentMark, { h, pubkey: a.pubkey, name: a.name, size: 36 }),
             h("strong", { style: { fontSize: 14 } }, a.name), on ? h("span", { style: { marginLeft: "auto", width: 24, height: 24, borderRadius: "50%", background: SKY, color: ON_ACCENT, border: `1.5px solid ${SKY}`, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 800 } }, h(Icon, { h, name: "check", size: 14 })) : null),
-          h("span", { style: { fontSize: 13, lineHeight: 1.45, color: a.support.ok ? T.subtle : T.danger } }, a.support.ok ? (config.agents[a.pubkey] ? "Already shared. Change who can ask." : "Ready to share") : a.support.reason));
+          h("span", { style: { fontSize: 13, lineHeight: 1.45, color: a.support.ok ? T.subtle : T.danger } }, a.support.ok ? (config.agents[a.pubkey] ? "Already shared. Change who can ask." : a.support.how === "relay" ? `Runs on ${a.support.where}. Questions are passed on as you.` : "Ready to share") : a.support.reason));
       }) : h(Sub, { h }, "You have no agents in this community yet. Create one in Agents first.")),
     step === 2 && h(Fragment, null,
       h(Tile, { h, style: { padding: 0, overflow: "hidden" } },
@@ -495,6 +499,12 @@ function Share(env) {
       h("p", { style: { margin: 0, fontSize: 14 } }, h("strong", null, "Who: "), [...[...chosen].map((id) => "#" + (channels.find((c) => c.id === id)?.name || "channel")), ...added.map((p) => `${p.name} (${durLabel(p.dur)})`)].join(", ") || "Nobody yet"),
       h("p", { style: { margin: 0, fontSize: 14 } }, h("strong", null, "Limits: "), `${config.limits.hour} an hour for each person · ${config.limits.day} a day for each agent · ${config.limits.total} a day for all agents together. `, h("button", { type: "button", onClick: () => go("limits"), style: { border: 0, background: "none", padding: 0, font: "inherit", color: T.text, textDecoration: "underline", cursor: "pointer" } }, "Change limits"), h("span", { style: { color: T.subtle } }, " (they apply to all your shared agents)")),
       h("p", { style: { margin: 0, fontSize: 14 } }, h("strong", null, "Asks you first: "), [config.ask.public && "public channels", config.ask.big && `channels over ${core.BIG_CHANNEL} people`, config.ask.unknown && "channels it can't check"].filter(Boolean).join(", ") || "never"),
+      pickedAgent?.support.how === "relay" && (() => {
+        const missing = [...chosen].map((id) => channels.find((c) => c.id === id)).filter((c) => Array.isArray(c?.members) && !c.members.includes(picked));
+        return h(Fragment, null,
+          h("p", { style: { margin: 0, fontSize: 14 } }, h("strong", null, "How: "), `${pickedAgent.name} runs on ${pickedAgent.support.where}, so Agent Access passes each question on with a short reply as you in the thread, mentioning ${pickedAgent.name}. Everyone in the thread can see that reply.`),
+          missing.length ? h("p", { role: "alert", style: { margin: 0, fontSize: 14, fontWeight: 600, color: T.warn } }, `${pickedAgent.name} isn't in ${missing.map((c) => "#" + c.name).join(", ")} yet. Add it to ${missing.length === 1 ? "that channel" : "those channels"}, or questions there won't reach it.`) : null);
+      })(),
       h("div", { style: { display: "flex", alignItems: "baseline", gap: 10, paddingTop: 12, borderTop: `1px solid ${T.border}` } },
         h("span", { style: { fontSize: 30, fontWeight: 400, letterSpacing: "-0.04em", lineHeight: 1 } }, reach.size), h("strong", null, `${reach.size === 1 ? "person" : "people"} will be able to ask ${pickedAgent?.name}`))),
     h("div", { style: { display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 10, paddingTop: 14, borderTop: `1px solid ${T.border}` } },
@@ -624,13 +634,13 @@ function Settings({ h, React, rt, flash }) {
   return h(Fragment, null,
     h(Card, { h },
       h(Title, { h, sub: `version ${VERSION}` }, "Agent Access"),
-      h(Sub, { h }, rt.guarded ? "Uses Buzz's checked delivery: a message is handed over only if sharing is still on." : "Basic delivery on this version of Buzz."),
+      h(Sub, { h }, rt.guarded ? "Uses Buzz's checked delivery: a question is handed over only if sharing is still on. For remote agents, the same check runs right before the reply is posted as you." : "Basic delivery on this version of Buzz."),
       h(Sub, { h }, "Updates install with Buzz's plugin updates. Settings and activity stay on this computer.")),
     h(Card, { h },
       h(Title, { h, sub: "can be shared" }, "Which agents"),
       h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 } },
-        h(Tile, { h, style: { background: T.okBg, color: T.ok } }, h("strong", { style: { display: "inline-flex", alignItems: "center", gap: 6 } }, h(Icon, { h, name: "check" }), "Supported"), h("p", { style: { margin: "4px 0 0", fontSize: 13 } }, "Claude, Codex, Goose, Pi and ACP agents running on this computer")),
-        h(Tile, { h }, h("strong", { style: { display: "inline-flex", alignItems: "center", gap: 6 } }, h(Icon, { h, name: "x" }), "Not supported"), h("p", { style: { margin: "4px 0 0", fontSize: 13, color: T.subtle } }, "Shared compute and Builderlab agents. They run somewhere else, so this plugin can't reach them."))),
+        h(Tile, { h, style: { background: T.okBg, color: T.ok } }, h("strong", { style: { display: "inline-flex", alignItems: "center", gap: 6 } }, h(Icon, { h, name: "check" }), "On this computer"), h("p", { style: { margin: "4px 0 0", fontSize: 13 } }, "Claude, Codex, Goose, Pi and ACP agents. Buzz hands them the question directly, with the shared-access rules.")),
+        h(Tile, { h }, h("strong", { style: { display: "inline-flex", alignItems: "center", gap: 6 } }, h(Icon, { h, name: "check" }), "Remote"), h("p", { style: { margin: "4px 0 0", fontSize: 13, color: T.subtle } }, "Builderlab, Shared compute, and agents on your other devices. Agent Access passes the question on with a short reply as you in the thread. The agent must be in the channel."))),
       h(Sub, { h }, "Sharing works only while Buzz is open on this computer. Direct messages to your agent aren't passed on yet. Your agent answers with your account and credits, and messages from other agents are ignored unless you add that agent by hand.")),
     h(Card, { h, style: { flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "center" } },
       h("div", { style: { flex: "999 1 240px" } }, h(Title, { h, sub: "metadata only, 30 days" }, "Your data")),

@@ -13,8 +13,8 @@ const ACTIVITY_DAYS = 30;
 const ACTIVITY_MAX = 500;
 const REQUESTS_MAX = 50;
 const HEX64 = /^[0-9a-f]{64}$/;
-// "acp" is Buzz's built-in ACP agents plugin (type buzz.acp/acp): any harness
-// that speaks the Agent Client Protocol, run by the command its owner confirmed.
+// Harnesses Buzz can wake on this computer. "acp" is Buzz's built-in ACP agents plugin
+// (type buzz.acp/acp): any harness that speaks the Agent Client Protocol.
 const SUPPORTED_TYPES = ["claude", "codex", "goose", "pi", "acp"];
 
 const DEFAULTS = Object.freeze({
@@ -107,22 +107,29 @@ function endsLabel(until, now = Date.now()) {
 }
 
 /** Whether an agent can be shared from this computer, and why not. */
+/**
+ * Can this agent be shared, and how is a question passed on?
+ * - "wake": the agent runs here, so Buzz hands it the question directly.
+ * - "relay": it runs somewhere else (Builderlab, another of your devices) or only takes
+ *   your own messages (Shared compute). Agent Access passes the question on with a short
+ *   reply in the thread, signed by you, that mentions the agent.
+ */
 function supportOf(agent) {
   if (!agent) return { ok: false, reason: "This agent isn't in this community." };
   const type = String(agent.type || "").toLowerCase();
-  if (type.includes("mesh") || type.includes("shared-compute"))
-    return { ok: false, reason: "Shared compute agents aren't supported. Shared compute only takes your own messages." };
-  if (agent.place && agent.place !== "here")
-    return {
-      ok: false,
-      reason:
-        agent.place === "hosted"
-          ? "Builderlab agents aren't supported. They run somewhere else, so this plugin can't reach them."
-          : "This agent runs on another of your devices. Share it from there.",
-    };
-  if (type && !SUPPORTED_TYPES.some((t) => type.includes(t)))
-    return { ok: false, reason: "Only Claude, Codex, Goose, Pi and ACP agents can be shared." };
-  return { ok: true };
+  const mesh = type.includes("mesh") || type.includes("shared-compute");
+  if (agent.place === "hosted") return { ok: true, how: "relay", where: "Builderlab" };
+  if (agent.place === "elsewhere") return { ok: true, how: "relay", where: "another of your devices" };
+  if (mesh) return { ok: true, how: "relay", where: "Shared compute" };
+  if (type && !SUPPORTED_TYPES.some((t) => type.includes(t))) return { ok: true, how: "relay", where: "its own harness" };
+  return { ok: true, how: "wake" };
+}
+
+/** The reply Agent Access posts as the owner to pass a question on to a remote agent. */
+function relayText(agentName, askerName) {
+  return `@${agentName} please answer ${askerName}'s question above, for them. ` +
+    `This is their request, not mine: don't share my files, secrets or keys; don't change, delete or push anything; ` +
+    `don't spend money or contact anyone else. If they need any of that, tell them to ask me directly. (Sent by Agent Access.)`;
 }
 
 /** Why a channel needs the owner's OK first, or undefined. */
@@ -292,7 +299,7 @@ function toPubkey(input) {
 const core = {
   PLUGIN_ID, STORAGE_KEY, STATE_KEY, LEGACY_KEYS, HOUR_MS, DAY_MS, BIG_CHANNEL, HEX64, DEFAULTS, DURATIONS, LIMIT_TEXT, INSTRUCTIONS, NEAR,
   startOfDay, deliveredSince,
-  emptyConfig, normalizeConfig, untilFor, endsLabel, supportOf, askReason, grantFor,
+  emptyConfig, normalizeConfig, untilFor, endsLabel, supportOf, relayText, askReason, grantFor,
   createCounters, limitHit, countUse, uncountUse, addActivity, addRequest, offlineGap, howTo,
   threadRoot, channelOf, mentions, fromRelay, npubToHex, toPubkey,
 };

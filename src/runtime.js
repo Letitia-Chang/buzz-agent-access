@@ -96,6 +96,8 @@ function createRuntime(ctx) {
   const guarded = ctx.agents.supportsGuardedWake === true;
   const hasInstructions = typeof ctx.agents.addInstructions === "function";
   const canWake = typeof ctx.agents.wake === "function";
+  // Remote agents are reached with a reply signed by the owner (session.messages.reply).
+  const canRelay = () => typeof liveSession()?.messages?.reply === "function";
   let session;
   let notifier;
   try {
@@ -128,6 +130,7 @@ function createRuntime(ctx) {
     const giveBack = () => { core.uncountUse(counters, agent.pubkey, req.from, usedAt); saveCounters(); };
     const text = `From ${req.fromName} (${req.from}):\n${req.text}` + (hasInstructions ? "" : `\n\n---\n${core.INSTRUCTIONS}`);
     const meta = { who: req.from, whoName: req.fromName, agent: agent.pubkey, channel: req.channel };
+    if (core.supportOf(agent).how === "relay") return relay(agent, req, meta, cfg, giveBack);
     try {
       if (guarded) {
         const result = await ctx.agents.wake(
@@ -152,6 +155,43 @@ function createRuntime(ctx) {
     }
     nearLimit(agent);
   }
+  /**
+   * Passes a question on to an agent that runs somewhere else: a reply in the asker's
+   * thread, signed by the owner, that mentions the agent. Agents act on their owner's
+   * mentions, and Buzz adds the invocation tag the agent checks. The asker's message is
+   * referenced, not copied, so the agent reads it as their words, not the owner's.
+   */
+  async function relay(agent, req, meta, cfg, giveBack) {
+    const session = liveSession();
+    const stillOn = () => !config.get().paused && !config.get().agents[agent.pubkey]?.paused;
+    try {
+      if (!session?.messages?.reply) {
+        giveBack();
+        log({ ...meta, result: "drop", detail: "This version of Buzz can't pass messages on" });
+        return;
+      }
+      const channel = channelById(req.channel);
+      if (Array.isArray(channel?.members) && !channel.members.includes(agent.pubkey)) {
+        giveBack();
+        log({ ...meta, result: "drop", detail: `${agent.name} isn't in this channel` });
+        return;
+      }
+      if (!stillOn()) {
+        giveBack();
+        log({ ...meta, result: "drop", detail: "Sharing changed first" });
+        return;
+      }
+      session.messages.reply(req.channel, req.root, core.relayText(agent.name, req.fromName), [agent.pubkey], [], req.eventId);
+      log({ ...meta, result: "ok", detail: "Passed on as you" });
+      if (cfg.alerts.every) notify(`answer:${req.eventId}`, `${req.fromName} asked ${agent.name}`, `Passed on as you in ${channelName(req.channel)}`);
+    } catch (error) {
+      giveBack();
+      log({ ...meta, result: "drop", detail: "Couldn't pass it on" });
+      console.warn("[agent-access] relay failed", error);
+    }
+    nearLimit(agent);
+  }
+
   const countUse = (agentPubkey, from) => {
     const at = core.countUse(counters, agentPubkey, from);
     saveCounters();
@@ -276,7 +316,7 @@ function createRuntime(ctx) {
 
   // ----- watcher -----
   function start() {
-    if (!canWake) return () => {};
+    if (!canWake && !canRelay()) return () => {};
     let detach;
     let bound;
     const handled = new Set();
@@ -387,7 +427,7 @@ function createRuntime(ctx) {
   };
 
   return {
-    config, state, counters, guarded, canWake, hasInstructions,
+    config, state, counters, guarded, canWake, canRelay, hasInstructions,
     session: liveSession, channelList: () => channelList(liveSession()), nameOf, channelName, isAgent,
     approve, answerOnce, dismiss, addPerson, copy, start, heartbeat, channelMenu,
     removePerson: (pubkey) => config.set((c) => ({ ...c, people: c.people.filter((p) => p.pubkey !== pubkey) }), { now: true }),

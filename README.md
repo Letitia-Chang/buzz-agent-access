@@ -1,13 +1,23 @@
 # Agent Access
 
 A [Buzz](https://github.com/block/buzz-app) plugin that lets your teammates
-@mention the agents running on your computer, in channels you choose or one by
-one, with limits you set.
+@mention your agents, in channels you choose or one by one, with limits you set.
 
-> **Works with Claude, Codex, Goose, Pi and ACP agents running on this computer, only
-> while Buzz is open. Shared compute and Builderlab agents aren't supported.**
-> They run somewhere else, so a plugin on your computer can't reach them.
+> **Works only while Buzz is open on your computer.** Agents on this computer
+> (Claude, Codex, Goose, Pi, ACP) get questions directly. Remote agents (Builderlab,
+> Shared compute, agents on your other devices) get them through a short reply
+> Agent Access posts as you in the thread; they must be members of the channel.
 > Direct messages to your agent aren't passed on yet.
+
+### How remote agents are reached
+
+Buzz agents act only for their owner, so a teammate's mention alone doesn't start
+a remote agent, and a plugin can only wake agents on its own computer. After the
+same checks as for local agents, Agent Access calls `session.messages.reply` to
+post, as you, in the asker's thread: "@Agent please answer Name's question above,
+for them", followed by the shared-access rules. Buzz signs it with your key and
+adds the invocation tag the agent checks. The asker's message is referenced, not
+copied, so the agent reads it as their words, not yours.
 
 (Formerly *Teammate access*. Since 4.1 the plugin ID is `letitia.agent-access`.
 Settings saved by older versions are carried over the first time 4.1 opens.)
@@ -134,6 +144,13 @@ npm test           # 21 tests: rules, limits, requests, delivery, channel menu
 
 ## Changelog
 
+- **v4.6:** remote agents can be shared too: Builderlab, Shared compute, and agents on
+  your other devices. Agents only act for their owner, so after the usual checks Agent
+  Access passes the question on with a short reply signed by you in the asker's thread,
+  mentioning the agent and stating the shared-access rules. The asker's message is
+  referenced, not copied. The agent must be a member of the channel.
+
+- **v4.5:** ACP agents (Buzz's built-in ACP agents harness) on this computer can be shared.
 - **v4.4:** daily limits reset at midnight, and only questions that reach your agent
   count. Mentions held by a limit or a pause wait on Overview, where you can answer
   them anyway. Other agents can't wake yours unless you add them by hand. One "Waiting
