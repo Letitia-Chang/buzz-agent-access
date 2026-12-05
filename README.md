@@ -4,7 +4,7 @@ A [Buzz](https://github.com/block/buzz-app) plugin that lets your teammates
 @mention the agents running on your computer, in channels you choose or one by
 one, with limits you set.
 
-> **Works with Claude, Codex, Goose and Pi agents running on this computer, only
+> **Works with Claude, Codex, Goose, Pi and ACP agents running on this computer, only
 > while Buzz is open. Shared compute and Builderlab agents aren't supported.**
 > They run somewhere else, so a plugin on your computer can't reach them.
 > Direct messages to your agent aren't passed on yet.

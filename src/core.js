@@ -13,7 +13,9 @@ const ACTIVITY_DAYS = 30;
 const ACTIVITY_MAX = 500;
 const REQUESTS_MAX = 50;
 const HEX64 = /^[0-9a-f]{64}$/;
-const SUPPORTED_TYPES = ["claude", "codex", "goose", "pi"];
+// "acp" is Buzz's built-in ACP agents plugin (type buzz.acp/acp): any harness
+// that speaks the Agent Client Protocol, run by the command its owner confirmed.
+const SUPPORTED_TYPES = ["claude", "codex", "goose", "pi", "acp"];
 
 const DEFAULTS = Object.freeze({
   limits: { hour: 5, day: 50, total: 100 },
@@ -119,7 +121,7 @@ function supportOf(agent) {
           : "This agent runs on another of your devices. Share it from there.",
     };
   if (type && !SUPPORTED_TYPES.some((t) => type.includes(t)))
-    return { ok: false, reason: "Only Claude, Codex, Goose and Pi agents can be shared." };
+    return { ok: false, reason: "Only Claude, Codex, Goose, Pi and ACP agents can be shared." };
   return { ok: true };
 }
 

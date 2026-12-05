@@ -26,9 +26,11 @@ test("bad saved data falls back to safe defaults", () => {
   assert.equal(c.limits.hour, 5);
 });
 
-test("only Claude, Codex, Goose and Pi agents on this computer can be shared", () => {
+test("only Claude, Codex, Goose, Pi and ACP agents on this computer can be shared", () => {
   assert.equal(core.supportOf({ type: "buzz.claude-code/claude", place: "here" }).ok, true);
   assert.equal(core.supportOf({ type: "buzz.codex/codex", place: "here" }).ok, true);
+  assert.equal(core.supportOf({ type: "buzz.acp/acp", place: "here" }).ok, true);
+  assert.match(core.supportOf({ type: "buzz.acp/acp", place: "elsewhere" }).reason, /another of your devices/);
   assert.match(core.supportOf({ type: "buzz.builderlab/kiwi", place: "hosted" }).reason, /Builderlab agents aren't supported/);
   assert.match(core.supportOf({ type: "buzz.mesh/qwen", place: "here" }).reason, /Shared compute agents aren't supported/);
   assert.match(core.supportOf({ type: "buzz.claude-code/claude", place: "elsewhere" }).reason, /another of your devices/);

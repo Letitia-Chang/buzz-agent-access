@@ -273,7 +273,7 @@ function Tabs({ h, tab, go, state }) {
 // ----- overview -----
 function Limitations({ h }) {
   return h(Callout, { h, icon: "lightbulb" },
-    "Works with ", h("strong", null, "Claude, Codex, Goose and Pi"), " agents running on this computer, only while Buzz is open. ",
+    "Works with ", h("strong", null, "Claude, Codex, Goose, Pi and ACP"), " agents running on this computer, only while Buzz is open. ",
     h("strong", null, "Shared compute and Builderlab agents aren't supported."), " Direct messages to your agent aren't passed on yet. Your agent answers with your account and credits.");
 }
 function FirstRun({ h, go }) {
@@ -629,7 +629,7 @@ function Settings({ h, React, rt, flash }) {
     h(Card, { h },
       h(Title, { h, sub: "can be shared" }, "Which agents"),
       h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 } },
-        h(Tile, { h, style: { background: T.okBg, color: T.ok } }, h("strong", { style: { display: "inline-flex", alignItems: "center", gap: 6 } }, h(Icon, { h, name: "check" }), "Supported"), h("p", { style: { margin: "4px 0 0", fontSize: 13 } }, "Claude, Codex, Goose and Pi agents running on this computer")),
+        h(Tile, { h, style: { background: T.okBg, color: T.ok } }, h("strong", { style: { display: "inline-flex", alignItems: "center", gap: 6 } }, h(Icon, { h, name: "check" }), "Supported"), h("p", { style: { margin: "4px 0 0", fontSize: 13 } }, "Claude, Codex, Goose, Pi and ACP agents running on this computer")),
         h(Tile, { h }, h("strong", { style: { display: "inline-flex", alignItems: "center", gap: 6 } }, h(Icon, { h, name: "x" }), "Not supported"), h("p", { style: { margin: "4px 0 0", fontSize: 13, color: T.subtle } }, "Shared compute and Builderlab agents. They run somewhere else, so this plugin can't reach them."))),
       h(Sub, { h }, "Sharing works only while Buzz is open on this computer. Direct messages to your agent aren't passed on yet. Your agent answers with your account and credits, and messages from other agents are ignored unless you add that agent by hand.")),
     h(Card, { h, style: { flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "center" } },
